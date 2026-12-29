@@ -6,8 +6,11 @@ Publishes telemetry and receives targeted device commands.
 
 Requirements:
     pip install paho-mqtt
+
+Pass the device password with --password or the MQTT_PASSWORD environment variable.
 """
 
+import os
 import sys
 import time
 import json
@@ -22,9 +25,12 @@ def parse_args():
     parser.add_argument("--protocol", choices=["ws", "wss"], default="wss", help="WebSocket protocol (ws or wss)")
     parser.add_argument("--device-id", default="esp32_device_01", help="Unique Device ID")
     parser.add_argument("--username", default="esp32_device_01", help="Device username (must match device ID)")
-    parser.add_argument("--password", default="@gana123", help="Device password")
+    parser.add_argument("--password", default=os.environ.get("MQTT_PASSWORD"), help="Device password (default: $MQTT_PASSWORD)")
     parser.add_argument("--interval", type=int, default=3, help="Telemetry publish interval in seconds")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not args.password:
+        parser.error("a device password is required: use --password or set MQTT_PASSWORD")
+    return args
 
 def on_connect(client, userdata, flags, rc, properties=None):
     device_id = userdata["device_id"]

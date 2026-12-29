@@ -47,14 +47,14 @@ Traditional MQTT brokers listen on raw TCP port 1883 or 8883 (MQTTS). However, c
 * **On Render (Public Internet):** You connect using **`ws://`** and **`wss://`** (WebSocket). 
   * `wss://` is the exact secure equivalent of `mqtts://`. It gives you full **TLS encryption** and authentication, running over standard HTTPS/WebSocket port 443 with Render's free auto-renewing SSL certificate.
   * Render's public cloud router **only routes HTTP/WebSocket traffic**; it does not forward raw TCP ports (1883 / 8883) to public internet web services.
-* **Locally (Docker Compose) or on a VPS:** **YES!** Both standard raw TCP **`mqtt://` (Port 1883)** and **`ws://` (Port 10000)** are active simultaneously!
-* **Inside Render Private Networks:** If you run other microservices on Render that connect privately to the broker, they **can** use raw TCP `mqtt://<service-name>:1883`.
+* **Locally (Docker Compose) or on a VPS:** **`ws://` (Port 10000)** is active by default. Raw TCP **`mqtt://` (Port 1883)** is also possible, but it is disabled by default: uncomment the `1883` listener in `mosquitto.conf` and the `1883` port in `docker-compose.yml`, then rebuild.
+* **Inside Render Private Networks:** If you run other microservices on Render that connect privately to the broker, they **can** use raw TCP `mqtt://<service-name>:1883` once you enable the `1883` listener in `mosquitto.conf`.
 
 ### Protocol & Port Comparison Matrix
 
 | Protocol URI | Underlying Transport | Port | Supported on Render Public? | Supported Locally / VPS? | TLS Encrypted? |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`mqtt://`** | Raw TCP | `1883` | ❌ *(Render blocks raw TCP)* |  *(Active by default)* | ❌ Plaintext |
+| **`mqtt://`** | Raw TCP | `1883` | ❌ *(Render blocks raw TCP)* |  *(Disabled by default; enable in `mosquitto.conf`)* | ❌ Plaintext |
 | **`mqtts://`** | Raw TCP + TLS | `8883` | ❌ *(Render blocks raw TCP)* |  *(Via `ssl/` certs)* |  Encrypted |
 | **`ws://`** | HTTP WebSocket | `10000` |  *(Development)* |  *(Active by default)* | ❌ Plaintext |
 | **`wss://`** | HTTPS WebSocket + TLS | `443` |  **(Recommended for Render)** |  *(With reverse proxy)* |  **Render Free SSL** |
@@ -67,7 +67,7 @@ Traditional MQTT brokers listen on raw TCP port 1883 or 8883 (MQTTS). However, c
 * **Strict Per-Device Topic Isolation**: Employs Mosquitto ACL patterns (`%u`) so that devices can only publish to their designated telemetry topic and listen to their specific command queue.
 * **Granular Authentication**: Rejects unauthenticated/anonymous access. Every device must supply a valid username and password.
 * **Free Managed TLS (WSS)**: Connect securely over `wss://<your-service>.onrender.com:443` without maintaining local certificates.
-* **Zero-Crash Auto-Configuration**: Smart Docker entrypoint automatically configures ports from Render's `$PORT` and can dynamically generate device credentials from Render environment variables.
+* **Automatic Configuration**: The Docker entrypoint configures the port from Render's `$PORT` and generates device credentials from Render environment variables. If no credentials are set, the broker refuses to start instead of using default passwords.
 * **Instant Verification Dashboard**: Includes a bundled browser test client (`test-client.html`) for real-time monitoring and command publishing.
 
 ---
@@ -216,6 +216,8 @@ This approach avoids committing credentials into Git. The broker's entrypoint sc
      admin:SuperSecretAdminPass123,esp32_01:SensorPass456,sensor_kitchen:KitchenPass789
      ```
 
+   > **Required:** without `MQTT_DEVICES` (or `MQTT_USERNAME` and `MQTT_PASSWORD`, or a `pwfile`), the broker exits with an error and the deploy fails.
+
 4. **Click Deploy**:
    Render builds the Docker image and starts the container. Your broker will be live at:
    ```text
@@ -230,11 +232,11 @@ If you manage credentials via pre-hashed password files:
 1. Generate a hashed password file using Mosquitto's CLI utility:
    ```bash
    # Create a new file with the first user
-   docker run --rm -it -v ${PWD}:/work -w /work eclipse-mosquitto:latest \
+   docker run --rm -it -v ${PWD}:/work -w /work eclipse-mosquitto:2.0.23 \
      mosquitto_passwd -c -b pwfile admin MyAdminPassword123
 
    # Add additional devices
-   docker run --rm -it -v ${PWD}:/work -w /work eclipse-mosquitto:latest \
+   docker run --rm -it -v ${PWD}:/work -w /work eclipse-mosquitto:2.0.23 \
      mosquitto_passwd -b pwfile esp32_01 DevicePass456
    ```
 
@@ -249,6 +251,8 @@ Every physical device must have a globally unique identifier. Recommended strate
 * **MAC Address**: `esp32_240AC459B01A` (guaranteed unique per chip)
 * **Serial Number**: `device_SN_987214`
 * **Custom Name**: `living_room_temp_01`
+
+> **One connection per username:** the broker uses the username as the client ID (`use_username_as_clientid`), so a device can't disconnect another by copying its client ID. A second connection with the same username replaces the first, so give each device and each open dashboard its own login. The access rules in `aclfile` cover the users `admin` and `dashboard`; add a matching `user` section there for any other dashboard login.
 
 ### 2. Connection Parameters
 
@@ -270,7 +274,9 @@ The ESP32 Arduino framework includes native support for MQTT over Secure WebSock
 **Core snippet:**
 ```cpp
 #include <WiFi.h>
+#include "esp_idf_version.h"
 #include "mqtt_client.h"
+#include "esp_crt_bundle.h"
 
 const char* BROKER_URI = "wss://your-app-name.onrender.com:443";
 const char* DEVICE_ID  = "esp32_01";
@@ -278,11 +284,22 @@ const char* PASSWORD   = "SensorPass456";
 
 void initMQTT() {
     esp_mqtt_client_config_t mqtt_cfg = {};
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    // Arduino ESP32 core 3.x
+    mqtt_cfg.broker.address.uri = BROKER_URI;
+    mqtt_cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
+    mqtt_cfg.credentials.client_id = DEVICE_ID;
+    mqtt_cfg.credentials.username  = DEVICE_ID;
+    mqtt_cfg.credentials.authentication.password = PASSWORD;
+#else
+    // Arduino ESP32 core 2.x
     mqtt_cfg.uri = BROKER_URI;
+    mqtt_cfg.crt_bundle_attach = esp_crt_bundle_attach;
     mqtt_cfg.client_id = DEVICE_ID;
     mqtt_cfg.username  = DEVICE_ID;
     mqtt_cfg.password  = PASSWORD;
     mqtt_cfg.transport = MQTT_TRANSPORT_OVER_WSS;
+#endif
 
     esp_mqtt_client_handle_t client = esp_mqtt_client_init(&mqtt_cfg);
     esp_mqtt_client_start(client);
@@ -366,8 +383,8 @@ The broker starts listening on `ws://localhost:10000`.
    Generate 16+ character random passwords for each device using a password generator or cryptographic token.
 4. **Last Will and Testament (LWT)**:
    Configure devices to register an LWT message on `devices/<deviceId>/status` with payload `{"status": "offline"}` so that network dropouts are immediately detected by your dashboard.
-5. **Monitor Connection Logs**:
-   Mosquitto is configured to stream connection and subscription events to standard output, visible in real time on the Render logs tab.
+5. **Monitor Logs**:
+   Mosquitto streams errors, warnings and subscription events to standard output, visible on the Render logs tab. Client connect and disconnect events are off by default, because Render's health checks would fill the log. Set `connection_messages true` in `mosquitto.conf` to see them.
 
 ---
 

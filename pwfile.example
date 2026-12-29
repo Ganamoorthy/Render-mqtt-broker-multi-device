@@ -7,11 +7,11 @@
 # Format: <username>:<hashed_password>
 #
 # Generating a password file locally using Docker:
-#   docker run --rm -it -v ${PWD}:/work -w /work eclipse-mosquitto:latest \
+#   docker run --rm -it -v ${PWD}:/work -w /work eclipse-mosquitto:2.0.23 \
 #     mosquitto_passwd -c -b pwfile my_device_01 my_secure_password
 #
 # Adding additional devices/users to an existing pwfile:
-#   docker run --rm -it -v ${PWD}:/work -w /work eclipse-mosquitto:latest \
+#   docker run --rm -it -v ${PWD}:/work -w /work eclipse-mosquitto:2.0.23 \
 #     mosquitto_passwd -b pwfile my_device_02 another_secure_password
 #
 # TIP: On Render, you can also use Environment Variables (MQTT_DEVICES or

@@ -49,6 +49,11 @@ elif [ -n "$MQTT_DEVICES" ] || [ -n "$MQTT_USERNAME" ]; then
         OLD_IFS="$IFS"
         IFS=","
         for device_entry in $MQTT_DEVICES; do
+            # Skip entries without a colon, or the name would also become the password
+            case "$device_entry" in
+                *:*) ;;
+                *) echo "    ! Skipped an entry that is not in user:password format" >&2; continue ;;
+            esac
             # Extract username and password (split on first colon)
             u=$(echo "$device_entry" | cut -d: -f1 | tr -d '[:space:]')
             p=$(echo "$device_entry" | cut -d: -f2- | tr -d '[:space:]')
@@ -64,22 +69,20 @@ elif [ -n "$MQTT_DEVICES" ] || [ -n "$MQTT_USERNAME" ]; then
         IFS="$OLD_IFS"
     fi
 
-# Case C: Fallback starter credentials so the broker does not crash on initial deploy
+# Case C: No credentials at all. Refuse to start instead of using known defaults.
 else
-    echo "======================================================================"
-    echo " [NOTICE] No pwfile found and no MQTT_DEVICES env vars specified."
-    echo " Creating default starter credentials for quick verification:"
-    echo "   User:     admin"
-    echo "   Password: admin_changeme"
-    echo "   Device:   esp32_device_01"
-    echo "   Password: device_changeme"
-    echo ""
-    echo " [SECURITY ADVICE] Configure MQTT_DEVICES in Render Dashboard or"
-    echo " supply a custom pwfile to secure your broker for production!"
-    echo "======================================================================"
-    rm -f "$PWFILE" "$PWFILE.tmp"
-    mosquitto_passwd -b -c "$PWFILE" "admin" "admin_changeme"
-    mosquitto_passwd -b "$PWFILE" "esp32_device_01" "device_changeme"
+    echo "[ERROR] No pwfile found and no credentials in the environment." >&2
+    echo "        Set MQTT_DEVICES (for example admin:<password>,esp32_01:<password>)" >&2
+    echo "        in the Render Dashboard, or supply a pwfile. Broker not started." >&2
+    exit 1
+fi
+
+# Credentials were supplied, but none of them was a usable user:password pair
+if [ ! -s "$PWFILE" ]; then
+    echo "[ERROR] No valid credentials found. Check the format of MQTT_DEVICES" >&2
+    echo "        (user:password,user:password) or set both MQTT_USERNAME and" >&2
+    echo "        MQTT_PASSWORD. Broker not started." >&2
+    exit 1
 fi
 
 # ------------------------------------------------------------------------------

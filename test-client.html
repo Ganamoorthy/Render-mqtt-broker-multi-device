@@ -427,7 +427,7 @@
       const timeStr = new Date().toLocaleTimeString();
       item.innerHTML = `
         <div class="message-meta">
-          <span class="message-topic">${topic}</span>
+          <span class="message-topic">${escapeHtml(topic)}</span>
           <span>${timeStr}</span>
         </div>
         <div class="message-payload">${escapeHtml(payload)}</div>

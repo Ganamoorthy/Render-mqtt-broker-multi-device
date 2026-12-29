@@ -3,7 +3,8 @@
 # Base: Eclipse Mosquitto
 # ==============================================================================
 
-FROM eclipse-mosquitto:latest
+# Pinned: the dashboard relies on http_dir, so test before moving to a new version
+FROM eclipse-mosquitto:2.0.23
 
 LABEL maintainer="Render MQTT Multi-Device"
 LABEL description="MQTT Broker over WebSocket designed for Render Docker Web Services"

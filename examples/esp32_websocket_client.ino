@@ -27,7 +27,7 @@ const char* BROKER_URI    = "wss://render-mqtt-broker-multi-device.onrender.com:
 // Unique Device Identity
 const char* DEVICE_ID     = "esp32_device_01";
 const char* MQTT_USERNAME = "esp32_device_01";
-const char* MQTT_PASSWORD = "@gana123";
+const char* MQTT_PASSWORD = "YOUR_DEVICE_PASSWORD";
 
 // Topic definitions (Isolated namespace enforced by broker ACL)
 String topicTelemetry = String("devices/") + DEVICE_ID + "/telemetry";
