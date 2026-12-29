@@ -1,0 +1,6 @@
+# Set default behavior to automatically normalize line endings
+* text=auto
+
+# Enforce LF (Unix line endings) for shell scripts and Docker entrypoints
+*.sh text eol=lf
+Dockerfile text eol=lf

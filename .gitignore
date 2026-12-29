@@ -1,0 +1,38 @@
+# ==============================================================================
+# Render MQTT Broker - Multi-Device (.gitignore)
+# ==============================================================================
+
+# Mosquitto secret password files (NEVER commit real credentials)
+pwfile
+/pwfile
+config/pwfile
+/config/pwfile
+*.pwfile
+passwd
+
+# SSL / TLS certificates and private keys
+ssl/*.crt
+ssl/*.key
+ssl/*.csr
+ssl/*.pem
+ssl/*.cer
+ssl/*.pfx
+ssl/*.p12
+!ssl/.gitkeep
+
+# Mosquitto persistence database and logs
+data/
+*.db
+log/
+*.log
+
+# Operating System files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE & Editor configurations
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
